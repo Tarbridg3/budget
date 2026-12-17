@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--zebra:light-dark(#efe5d1,#2c251b);--row:light-dark(#f6efe1,#262017);--rowink:light-dark(#111111,#f2ede3);--rowline:light-dark(#e2d4b8,#3b3224);--fld:light-dark(#fffdf7,#1c1812);--bg:light-dark(#ffffff,#0c0d17);--ink:light-dark(#14110f,#eceaf5);--mute:light-dark(#646873,#9c9eb2);--line:light-dark(#e3e4ea,#24263a);--soft:light-dark(#f3f4f8,#161829);--band:light-dark(#2230e6,#1c27b8);--bandink:#ffffff;--acc:light-dark(#2230e6,#9aa2ff);--red:light-dark(#cc2b25,#ff7d74);--redsoft:light-dark(#fdeceb,#3a1716);--grn:light-dark(#0f8a4e,#52d58f);--grnsoft:light-dark(#e6f5ed,#11301f);--lime:#d7ff3d}
+:root{color-scheme:light dark;--zebra:light-dark(#ffffff,#12141f);--row:light-dark(#ffffff,#12141f);--rowink:light-dark(#111111,#eeeef4);--rowline:light-dark(#e4e4e7,#2a2c3c);--fld:light-dark(#ffffff,#1a1c2a);--bg:light-dark(#ffffff,#0c0d17);--ink:light-dark(#14110f,#eceaf5);--mute:light-dark(#646873,#9c9eb2);--line:light-dark(#e3e4ea,#24263a);--soft:light-dark(#f3f4f8,#161829);--band:light-dark(#2230e6,#1c27b8);--bandink:#ffffff;--acc:light-dark(#2230e6,#9aa2ff);--red:light-dark(#cc2b25,#ff7d74);--redsoft:light-dark(#fdeceb,#3a1716);--grn:light-dark(#0f8a4e,#52d58f);--grnsoft:light-dark(#e6f5ed,#11301f);--lime:#d7ff3d}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
@@ -151,6 +151,12 @@ td.hint{border:0}
 .sm{min-height:34px;padding:0 12px;font-size:13px;border-radius:999px;border:1px solid var(--sl,var(--line));background:var(--bg);color:var(--sc,var(--ink));font-weight:600}
 .addrow .sm{min-height:44px;border-radius:8px}
 .x.sure{width:auto;font-size:13px;font-weight:600;color:var(--red);padding:0 6px}
+.dt{position:relative;display:flex;align-items:center}
+.dt .in{padding-right:40px}
+.cal{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:40px;min-height:40px;padding:0;border:0;background:none;color:var(--mute);display:grid;place-items:center}
+.cal:hover{color:var(--acc)}
+.pk{position:absolute;right:0;bottom:0;width:40px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+.in.bad{border-color:var(--red)!important;background:var(--redsoft)!important}
 .bkl{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-weight:500}
 .manage h3{font-size:15px;margin:18px 0 6px}
 .sec{border:1px solid var(--sl);border-radius:14px;overflow:hidden;margin:22px 0;background:var(--bg)}
@@ -162,10 +168,10 @@ td.hint{border:0}
 .sec th:last-child,.sec td:last-child{padding-right:12px}
 .sec tbody td{background:var(--row);color:var(--rowink);border-bottom-color:var(--rowline)}
 .sec tbody tr:nth-child(even) td{background:var(--zebra)}
-.sec tbody .vend{color:var(--rowink);border-bottom-color:light-dark(#c9b690,#5a4c36)}
+.sec tbody .vend{color:var(--rowink);border-bottom-color:light-dark(#bdbdc4,#4a4c60)}
 .sec tbody .due,.sec tbody .tag.open{color:var(--rowink)}
 .sec tbody td.hint{color:var(--rowink)}
-.sec tbody .in,.sec tbody .exp .in{background:var(--fld);border-color:var(--rowline);color:var(--rowink)}
+.sec tbody .in,.sec tbody .exp .in{background:var(--fld);border-color:light-dark(#d4d4d8,#34364a);color:var(--rowink)}
 .sec tbody .money::before{color:var(--rowink)}
 .sec tbody .amt .in{color:var(--red);font-weight:600}.s-inc tbody .amt .in{color:var(--grn)}
 .cardform .in{background:var(--bg);border-color:var(--sl)}
@@ -256,6 +262,25 @@ const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 
 let vendors=DEFAULTS.map(([n,d])=>({id:slug(n),name:n,due:d,exp:null}));
 let cardList=[['Chase (Marriott)',4],['AMEX',11],['PayPal',15],['Chase (Amazon)',18]].map(([n,d])=>({id:slug(n),name:n,due:d}));
+function parseMD(str,k){
+  str=String(str||'').trim();if(!str)return null;
+  const [vy,vm]=k.split('-').map(Number);let y=null,m,d,r;
+  if(r=str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)){y=+r[1];m=+r[2];d=+r[3]}
+  else if(r=str.match(/^(\d{1,2})\s*[\/\-.]\s*(\d{1,2})(?:\s*[\/\-.]\s*(\d{2,4}))?$/)){m=+r[1];d=+r[2];if(r[3])y=r[3].length===2?2000+ +r[3]:+r[3]}
+  else if(r=str.match(/^([a-z]{3,})\.?\s*(\d{1,2})(?:,?\s*(\d{4}))?$/i)){m=MN.findIndex(n=>n.toLowerCase().startsWith(r[1].toLowerCase().slice(0,3)))+1;d=+r[2];if(r[3])y=+r[3]}
+  else if(r=str.match(/^(\d{1,2})$/)){m=vm;d=+r[1]}
+  else return undefined;
+  if(!(m>=1&&m<=12))return undefined;
+  if(y==null){y=vy;if(m-vm>6)y--;else if(vm-m>6)y++}
+  if(!(d>=1&&d<=new Date(y,m,0).getDate()))return undefined;
+  return y+'-'+pad(m)+'-'+pad(d);
+}
+function fmtMD(iso,k){
+  if(!iso)return'';const [y,m,d]=iso.split('-').map(Number);
+  return pad(m)+'/'+pad(d)+(y!==Number(k.split('-')[0])?'/'+String(y).slice(2):'');
+}
+const CAL='<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="3" y="4.5" width="14" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 8.5h14M7 3v3M13 3v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const dateField=(attrs,val,label)=>`<div class="dt"><input class="in" ${attrs} inputmode="numeric" placeholder="MM/DD" aria-label="${label}" autocomplete="off" value="${esc(val)}"><button type="button" class="cal" data-cal aria-label="Pick a date">${CAL}</button><input type="date" class="pk" tabindex="-1" aria-hidden="true"></div>`;
 const todayStr=()=>now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
 let incomes=[{id:'system-improvements',name:'System Improvements',count:2}];
 let months={};      // key -> {entries:{vid:{amt,paid}}, cards:[{id,name,due,exp,amt,paid}], income:[{id,name,exp,amt,paid}]}
@@ -341,7 +366,7 @@ function rowHTML(kind,id,name,due,exp,e,lbl){
     <td class="vcell"><a class="vend" href="#v-${esc(slug(name))}">${esc(name)}</a></td>
     ${kind==='c'?'':`<td class="exp"><div class="money"><input class="in" data-f="exp" inputmode="decimal" aria-label="Expected amount for ${esc(name)}" placeholder="—" value="${has(exp)?Number(exp).toFixed(2):''}"></div></td>`}
     <td class="amt"><div class="money"><input class="in" data-f="amt" inputmode="decimal" aria-label="Actual amount for ${esc(name)}" placeholder="${ph}" value="${has(e.amt)?Number(e.amt).toFixed(2):''}"></div></td>
-    <td class="pd"><input class="in" type="date" data-f="paid" aria-label="Date for ${esc(name)}" value="${esc(e.paid||'')}"></td>
+    <td class="pd">${dateField('data-f="paid"',fmtMD(e.paid,cur),'Date for '+esc(name))}</td>
     <td class="st"><span class="tag ${cls}">${txt}</span>${diffHTML(e.amt,exp,isInc)}</td>
     <td>${del}</td></tr>`;
 }
@@ -368,7 +393,7 @@ function renderMonth(){
     <input class="in" id="cardName" placeholder="Card name" aria-label="Card name" autocomplete="off" ${cardList.length?'hidden':''}>
     <input class="in short" id="cardDue" type="number" min="1" max="31" placeholder="Due day" aria-label="Due day" ${cardList.length?'hidden':''}>
     <div class="money short"><input class="in" id="cardAmt" inputmode="decimal" placeholder="Amount" aria-label="Payment amount"></div>
-    <input class="in short2" id="cardDate" type="date" aria-label="Date paid" value="${cur===todayKey?todayStr():''}">
+    <div class="short2">${dateField('id="cardDate"',cur===todayKey?fmtMD(todayStr(),cur):'','Date paid')}</div>
     <button class="prim" data-act="addCard">Add card payment</button></div>`;
   let h=sec('inc','Income','s-inc',['Pay','Source','Expected','Actual','Date received','Status'],incRows||emptyRow('No income added for '+esc(mname(cur))+' yet.'),incForm);
   h+=sec('bills','Bills','s-bill',COLS,bills.map(v=>rowHTML('v',v.id,v.name,v.due,v.exp,m.entries[v.id]||{})).join('')||emptyRow('No recurring bills.'),'',undefined,'Add bill');
@@ -413,7 +438,7 @@ function onEdit(ev){
   const f=inp.dataset.f,n=f==='paid'?null:num(inp.value);
   if(f==='exp'){if(v){v.exp=n;saveConfig()}else{t.exp=n;saveMonth(cur)}}
   else if(f==='amt'){t.amt=n;saveMonth(cur)}
-  else{t.paid=inp.value||null;saveMonth(cur)}
+  else{const p=parseMD(inp.value,cur);if(p===undefined){inp.value=fmtMD(t.paid,cur);inp.classList.add('bad');setTimeout(()=>inp.classList.remove('bad'),1500);return}t.paid=p;inp.value=fmtMD(p,cur);saveMonth(cur)}
   if(f!=='paid')inp.value=n!=null?n.toFixed(2):'';
   const exp=v?v.exp:t.exp,isInc=tr.dataset.k==='i';
   const due=v?v.due:(tr.dataset.k==='c'?t.due:null);
@@ -429,8 +454,11 @@ function onDel(ev){
   if(c&&(has(c.amt)||c.paid)&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Remove?';b.style.width='auto';b.style.fontSize='14px';return}
   m[list]=m[list].filter(c=>c.id!==b.dataset.del);renderMonth();saveMonth(cur);
 }
-$('secs').addEventListener('change',ev=>{if(ev.target.id==='cardSel'){const o=ev.target.value==='__other';$('cardName').hidden=!o;$('cardDue').hidden=!o;if(o)$('cardName').focus();return}onEdit(ev)});
+$('secs').addEventListener('change',ev=>{
+  if(ev.target.classList.contains('pk')){ev.stopPropagation();const t=ev.target.parentElement.querySelector('.in');if(ev.target.value){t.value=fmtMD(ev.target.value,cur);t.dispatchEvent(new Event('change',{bubbles:true}))}return}if(ev.target.id==='cardSel'){const o=ev.target.value==='__other';$('cardName').hidden=!o;$('cardDue').hidden=!o;if(o)$('cardName').focus();return}onEdit(ev)});
 $('secs').addEventListener('click',ev=>{
+  const cb=ev.target.closest('[data-cal]');
+  if(cb){const w=cb.parentElement,t=w.querySelector('.in'),pk=w.querySelector('.pk');const p=parseMD(t.value,cur);pk.value=p||(cur===todayKey?todayStr():cur+'-01');try{pk.showPicker()}catch(e){pk.focus();pk.click()}return}
   if(ev.target.closest('[data-del]'))return onDel(ev);
   const dv=ev.target.closest('[data-delv]');
   if(dv){if(!dv.dataset.sure){dv.dataset.sure=1;dv.textContent='Remove?';dv.classList.add('sure');setTimeout(()=>{if(dv.isConnected){delete dv.dataset.sure;dv.textContent='×';dv.classList.remove('sure')}},4000);return}endBill(dv.dataset.delv);return}
@@ -449,7 +477,8 @@ $('secs').addEventListener('click',ev=>{
       if(!cardList.some(c=>c.id===slug(name))){cardList.push({id:slug(name),name,due});saveConfig()}}
     else{const c=cardList.find(c=>c.id===sel);name=c.name;due=c.due}
     const amt=num($('cardAmt').value);if(amt==null){$('cardAmt').focus();return}
-    m.cards.push({id:uid('c'),name,due,amt,paid:$('cardDate').value||null})}
+    const pd=parseMD($('cardDate').value,cur);if(pd===undefined){$('cardDate').focus();$('cardDate').classList.add('bad');return}
+    m.cards.push({id:uid('c'),name,due,amt,paid:pd})}
   renderMonth();saveMonth(cur);
 });
 $('secs').addEventListener('keydown',ev=>{if(ev.key!=='Enter')return;const id=ev.target.id;if(id.startsWith('nb')){const g=id.replace(/^nbd?-/,'');document.querySelector(`[data-act=addV][data-for="${g}"]`).click();return}if(id==='incName')document.querySelector('[data-act=addInc]').click();if(id==='cardName'||id==='cardDue'||id==='cardAmt')document.querySelector('[data-act=addCard]').click()});
