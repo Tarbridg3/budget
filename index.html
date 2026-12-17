@@ -147,6 +147,10 @@ td.hint{border:0}
 </main>
 
 <style>
+.sh .sm{margin-right:auto}
+.sm{min-height:34px;padding:0 12px;font-size:13px;border-radius:999px;border:1px solid var(--sl,var(--line));background:var(--bg);color:var(--sc,var(--ink));font-weight:600}
+.addrow .sm{min-height:44px;border-radius:8px}
+.x.sure{width:auto;font-size:13px;font-weight:600;color:var(--red);padding:0 6px}
 .bkl{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-weight:500}
 .manage h3{font-size:15px;margin:18px 0 6px}
 .sec{border:1px solid var(--sl);border-radius:14px;overflow:hidden;margin:22px 0;background:var(--bg)}
@@ -260,6 +264,8 @@ let store=null;
 
 const M=k=>{const m=months[k]||(months[k]={entries:{},cards:[],income:[]});m.income=m.income||[];m.cards=m.cards||[];return m};
 const started=k=>!!months[k];
+const act=(v,k=cur)=>(!v.start||k>=v.start)&&(!v.end||k<v.end);
+const live=(k=cur)=>vendors.filter(v=>act(v,k));
 function ensureIncome(k){
   const m=M(k);if(m.seeded)return;
   for(const src of incomes){
@@ -329,7 +335,7 @@ function rowHTML(kind,id,name,due,exp,e,lbl){
   const isInc=kind==='i';
   const [cls,txt]=status(cur,due,e.paid,e.amt,isInc);
   const ph=kind==='c'?'0.00':has(exp)?Number(exp).toFixed(2):(()=>{const p=lastAmt(kind,id,name);return p!=null?p.toFixed(2):'0.00'})();
-  const del=kind!=='v'?`<button class="x" data-del="${esc(id)}" aria-label="Remove ${esc(name)}">×</button>`:'';
+  const del=kind!=='v'?`<button class="x" data-del="${esc(id)}" aria-label="Remove ${esc(name)}">×</button>`:`<button class="x" data-delv="${esc(id)}" aria-label="Remove ${esc(name)} from ${esc(mname(cur))} on" title="Remove this bill">×</button>`;
   return `<tr data-k="${kind}" data-id="${esc(id)}">
     <td class="due">${lbl||(due?ord(Math.min(due,dim(cur))):'—')}</td>
     <td class="vcell"><a class="vend" href="#v-${esc(slug(name))}">${esc(name)}</a></td>
@@ -339,10 +345,10 @@ function rowHTML(kind,id,name,due,exp,e,lbl){
     <td class="st"><span class="tag ${cls}">${txt}</span>${diffHTML(e.amt,exp,isInc)}</td>
     <td>${del}</td></tr>`;
 }
-const sec=(g,title,cls,cols,rows,form='',cc=['due','vcell','exp','amt','pd','st'])=>`<div class="sec ${cls}"><div class="sh"><h2>${title}</h2><b data-g="${g}"></b></div><table class="stack"><thead><tr>${cols.map((c,i)=>`<th class="${cc[i]}">${c}</th>`).join('')}<th class="del"></th></tr></thead><tbody>${rows}</tbody></table>${form}</div>`;
+const sec=(g,title,cls,cols,rows,form='',cc=['due','vcell','exp','amt','pd','st'],addLbl='')=>`<div class="sec ${cls}"><div class="sh"><h2>${title}</h2>${addLbl?`<button class="sm" data-act="showAdd" data-for="${g}">+ ${addLbl}</button>`:''}<b data-g="${g}"></b></div><table class="stack"><thead><tr>${cols.map((c,i)=>`<th class="${cc[i]}">${c}</th>`).join('')}<th class="del"></th></tr></thead><tbody>${rows}</tbody></table>${addLbl?`<div class="addrow addv" data-form="${g}" hidden><input class="in" id="nb-${g}" placeholder="${g==='vars'?'New category (e.g. Dining out)':'New bill name'}" aria-label="New ${g==='vars'?'category':'bill'} name" autocomplete="off">${g==='vars'?'':`<input class="in short" id="nbd-${g}" type="number" min="1" max="31" placeholder="Due day" aria-label="Due day">`}<button class="prim sm" data-act="addV" data-for="${g}">Add</button><button class="sm" data-act="cancelAdd" data-for="${g}">Cancel</button></div>`:''}${form}</div>`;
 const COLS=['Due','Vendor','Expected','Actual','Date paid','Status'];
 const emptyRow=t=>`<tr><td colspan="7" class="hint">${t}</td></tr>`;
-function groupSums(){const m=M(cur);const s=l=>l.reduce((a,x)=>a+(has(x)?x:0),0);return{inc:s(m.income.map(c=>c.amt)),bills:s(vendors.filter(v=>v.due!=null).map(v=>(m.entries[v.id]||{}).amt)),vars:s(vendors.filter(v=>v.due==null).map(v=>(m.entries[v.id]||{}).amt)),cards:s(m.cards.map(c=>c.amt))}}
+function groupSums(){const m=M(cur);const s=l=>l.reduce((a,x)=>a+(has(x)?x:0),0);return{inc:s(m.income.map(c=>c.amt)),bills:s(live().filter(v=>v.due!=null).map(v=>(m.entries[v.id]||{}).amt)),vars:s(live().filter(v=>v.due==null).map(v=>(m.entries[v.id]||{}).amt)),cards:s(m.cards.map(c=>c.amt))}}
 function updateGroups(){const g=groupSums();for(const el of document.querySelectorAll('[data-g]'))el.textContent=fmt(g[el.dataset.g])}
 function renderMonth(){
   const m=M(cur);const t=totals(cur);
@@ -354,7 +360,7 @@ function renderMonth(){
   const incRows=inc.map(c=>{const sid=slug(c.name);seen[sid]=(seen[sid]||0)+1;const multi=inc.filter(x=>slug(x.name)===sid).length>1;return rowHTML('i',c.id,c.name,null,c.exp,c,multi?'Pay '+seen[sid]:'—')}).join('');
   const quick=incomes.map(src=>`<button class="qa" data-act="quick" data-src="${esc(src.id)}">+ ${esc(src.name)} pay</button>`).join('');
   const incForm=`<div class="addrow">${quick}<input class="in" id="incName" placeholder="Other income (e.g. Bonus)" aria-label="Income source" autocomplete="off" list="incNames"><button class="prim" data-act="addInc">Add income</button></div>`;
-  const sorted=[...vendors].sort((a,b)=>(a.due??99)-(b.due??99));
+  const sorted=[...live()].sort((a,b)=>(a.due??99)-(b.due??99));
   const bills=sorted.filter(v=>v.due!=null),vars=sorted.filter(v=>v.due==null);
   const cards=[...m.cards].sort((a,b)=>(a.due??99)-(b.due??99));
   const cardForm=`<div class="addrow cardform">
@@ -365,8 +371,8 @@ function renderMonth(){
     <input class="in short2" id="cardDate" type="date" aria-label="Date paid" value="${cur===todayKey?todayStr():''}">
     <button class="prim" data-act="addCard">Add card payment</button></div>`;
   let h=sec('inc','Income','s-inc',['Pay','Source','Expected','Actual','Date received','Status'],incRows||emptyRow('No income added for '+esc(mname(cur))+' yet.'),incForm);
-  h+=sec('bills','Bills','s-bill',COLS,bills.map(v=>rowHTML('v',v.id,v.name,v.due,v.exp,m.entries[v.id]||{})).join('')||emptyRow('No recurring bills.'));
-  if(vars.length)h+=sec('vars','Everyday spending','s-var',['','Category','Expected','Actual','Date paid','Status'],vars.map(v=>rowHTML('v',v.id,v.name,null,v.exp,m.entries[v.id]||{})).join(''));
+  h+=sec('bills','Bills','s-bill',COLS,bills.map(v=>rowHTML('v',v.id,v.name,v.due,v.exp,m.entries[v.id]||{})).join('')||emptyRow('No recurring bills.'),'',undefined,'Add bill');
+  h+=sec('vars','Everyday spending','s-var',['','Category','Expected','Actual','Date paid','Status'],vars.map(v=>rowHTML('v',v.id,v.name,null,v.exp,m.entries[v.id]||{})).join('')||emptyRow('No categories.'),'',undefined,'Add category');
   h+=sec('cards','Credit cards','s-card',['Due','Card','Amount paid','Date paid','Status'],cards.length?cards.map(c=>rowHTML('c',c.id,c.name,c.due,null,c)).join(''):emptyRow('No card payments this month yet.'),cardForm,['due','vcell','amt','pd','st']);
   $('secs').innerHTML=h;
   updateGroups();renderFigs();
@@ -378,7 +384,7 @@ function renderMonth(){
 function totals(k){
   const m=months[k]||{entries:{},cards:[],income:[]};
   let out=0,inc=0,incExp=0,budget=0,left=0,paid=0,n=0,late=0;
-  for(const v of vendors){const e=m.entries[v.id]||{};if(has(e.amt))out+=e.amt;if(has(v.exp))budget+=v.exp;
+  for(const v of live(k)){const e=m.entries[v.id]||{};if(has(e.amt))out+=e.amt;if(has(v.exp))budget+=v.exp;
     if(!has(e.amt)&&!e.paid&&has(v.exp))left+=v.exp;
     if(v.due!=null){n++;if(e.paid||has(e.amt))paid++;else if(status(k,v.due)[0]==='late')late++}}
   for(const c of m.cards){if(has(c.amt))out+=c.amt;if(has(c.exp))budget+=c.exp;if(!has(c.amt)&&!c.paid&&has(c.exp))left+=c.exp;n++;if(c.paid||has(c.amt))paid++;else if(status(k,c.due)[0]==='late')late++}
@@ -426,6 +432,13 @@ function onDel(ev){
 $('secs').addEventListener('change',ev=>{if(ev.target.id==='cardSel'){const o=ev.target.value==='__other';$('cardName').hidden=!o;$('cardDue').hidden=!o;if(o)$('cardName').focus();return}onEdit(ev)});
 $('secs').addEventListener('click',ev=>{
   if(ev.target.closest('[data-del]'))return onDel(ev);
+  const dv=ev.target.closest('[data-delv]');
+  if(dv){if(!dv.dataset.sure){dv.dataset.sure=1;dv.textContent='Remove?';dv.classList.add('sure');setTimeout(()=>{if(dv.isConnected){delete dv.dataset.sure;dv.textContent='×';dv.classList.remove('sure')}},4000);return}endBill(dv.dataset.delv);return}
+  const ab=ev.target.closest('[data-act]');
+  if(ab&&ab.dataset.act==='showAdd'){const f=document.querySelector(`[data-form="${ab.dataset.for}"]`);f.hidden=false;f.querySelector('input').focus();return}
+  if(ab&&ab.dataset.act==='cancelAdd'){document.querySelector(`[data-form="${ab.dataset.for}"]`).hidden=true;return}
+  if(ab&&ab.dataset.act==='addV'){const g=ab.dataset.for;const n=$('nb-'+g);const name=n.value.trim();if(!name){n.focus();return}
+    addBillNamed(name,g==='vars'?null:parseInt(($('nbd-'+g)||{}).value,10));return}
   const b=ev.target.closest('[data-act]');if(!b)return;
   const m=M(cur),act=b.dataset.act;
   if(act==='quick'){const src=incomes.find(x=>x.id===b.dataset.src);if(src)m.income.push({id:uid('i'),name:src.name,exp:null,amt:null,paid:null})}
@@ -439,7 +452,7 @@ $('secs').addEventListener('click',ev=>{
     m.cards.push({id:uid('c'),name,due,amt,paid:$('cardDate').value||null})}
   renderMonth();saveMonth(cur);
 });
-$('secs').addEventListener('keydown',ev=>{if(ev.key!=='Enter')return;const id=ev.target.id;if(id==='incName')document.querySelector('[data-act=addInc]').click();if(id==='cardName'||id==='cardDue'||id==='cardAmt')document.querySelector('[data-act=addCard]').click()});
+$('secs').addEventListener('keydown',ev=>{if(ev.key!=='Enter')return;const id=ev.target.id;if(id.startsWith('nb')){const g=id.replace(/^nbd?-/,'');document.querySelector(`[data-act=addV][data-for="${g}"]`).click();return}if(id==='incName')document.querySelector('[data-act=addInc]').click();if(id==='cardName'||id==='cardDue'||id==='cardAmt')document.querySelector('[data-act=addCard]').click()});
 $('prev').onclick=()=>{cur=shift(cur,-1);renderMonth()};
 $('next').onclick=()=>{cur=shift(cur,1);renderMonth()};
 $('thisMonth').onclick=()=>{cur=todayKey;renderMonth()};
@@ -499,19 +512,29 @@ $('addNc').onclick=()=>{
 };
 function renderBillList(){
   renderIncList();renderCardList();
-  $('billList').innerHTML=[...vendors].sort((a,b)=>(a.due??99)-(b.due??99)).map(v=>`<div class="bl"><em>${v.due?ord(v.due):'—'}</em><span>${esc(v.name)}</span><button class="x" data-rm="${esc(v.id)}" aria-label="Stop tracking ${esc(v.name)}">×</button></div>`).join('');
+  $('billList').innerHTML=vendors.filter(v=>!v.end).sort((a,b)=>(a.due??99)-(b.due??99)).map(v=>`<div class="bl"><em>${v.due?ord(v.due):'—'}</em><span>${esc(v.name)}</span><button class="x" data-rm="${esc(v.id)}" aria-label="Stop tracking ${esc(v.name)}">×</button></div>`).join('');
 }
 $('billList').addEventListener('click',ev=>{
   const b=ev.target.closest('[data-rm]');if(!b)return;
   if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Remove?';b.style.width='auto';b.style.fontSize='14px';return}
-  vendors=vendors.filter(v=>v.id!==b.dataset.rm);renderMonth();saveConfig();
+  endBill(b.dataset.rm);
 });
+function endBill(id){
+  const v=vendors.find(v=>v.id===id);if(!v)return;
+  if(v.start&&v.start>=cur)vendors=vendors.filter(x=>x.id!==id);else v.end=cur;
+  renderMonth();saveConfig();
+}
+function addBillNamed(name,d){
+  const id=slug(name);const due=d>=1&&d<=31?d:null;
+  const v=vendors.find(v=>v.id===id);
+  if(v){if(v.end&&v.end>cur&&act(v))return false;delete v.end;if(v.start&&v.start>cur)v.start=cur;v.due=due;v.name=name}
+  else vendors.push({id,name,due,exp:null,start:cur});
+  renderMonth();saveConfig();return true;
+}
 $('addBill').onclick=()=>{
   const name=$('billName').value.trim();if(!name){$('billName').focus();return}
-  const id=slug(name);if(vendors.some(v=>v.id===id))return;
-  const d=parseInt($('billDue').value,10);
-  vendors.push({id,name,due:d>=1&&d<=31?d:null,exp:null});
-  $('billName').value='';$('billDue').value='';renderMonth();saveConfig();
+  addBillNamed(name,parseInt($('billDue').value,10));
+  $('billName').value='';$('billDue').value='';
 };
 
 /* ---------- history ---------- */
