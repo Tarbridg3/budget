@@ -54,7 +54,7 @@ button:hover{border-color:var(--ink)}
         <button class="arr" id="prev" aria-label="Previous month">‹</button>
         <button id="thisMonth">This month</button>
         <button class="arr" id="next" aria-label="Next month">›</button>
-        <button id="printBtn">Print budget</button>
+        <button id="budgetBtn">Budget</button>
         <button class="newm" id="newMonth">Start next month</button>
       </div>
     </div>
@@ -257,6 +257,15 @@ td.hint{border:0}
 .r{text-align:right}
 .empty{color:var(--mute);padding:20px 0}
 </style>
+<div id="budgetView" hidden>
+<header class="band hband"><div class="wrap">
+  <div class="topbar"><a class="brand" href="#">Monthly bills</a></div>
+  <button class="back" id="bBack">‹ Back to bills</button>
+  <div class="mhead"><div><h1>Budget</h1><p class="sub">Expected amounts for a typical month. Bills use these every month, and new months start with these paychecks.</p></div>
+  <div class="nav"><button class="newm" id="bPrint">Print budget</button></div></div>
+</div></header>
+<section class="wrap"><div class="figs" id="bFigs"></div><div id="bSecs"></div></section>
+</div>
 <div id="histView" hidden>
 <header class="band hband"><div class="wrap">
   <div class="topbar"><a class="brand" href="#">Monthly bills</a></div>
@@ -334,7 +343,8 @@ function ensureIncome(k){
     let prevExp=null;const pm=months[shift(k,-1)];
     for(let i=have;i<src.count;i++){
       if(pm){const pr=pm.income.filter(c=>slug(c.name)===src.id)[i];if(pr)prevExp=has(pr.exp)?pr.exp:(has(pr.amt)?pr.amt:null)}
-      m.income.push({id:uid('i'),name:src.name,exp:prevExp,amt:null,paid:null});prevExp=null}
+      const bud=src.exps&&has(src.exps[i])?src.exps[i]:null;
+      m.income.push({id:uid('i'),name:src.name,exp:bud!=null?bud:prevExp,amt:null,paid:null});prevExp=null}
   }
   m.seeded=true;
 }
@@ -538,33 +548,63 @@ $('dlgYes').onclick=()=>{
   const m=M(cur),nk=shift(cur,1);
   months[nk]={entries:{},
     cards:[],
-    income:m.income.map(c=>({id:uid('i'),name:c.name,exp:has(c.exp)?c.exp:(has(c.amt)?c.amt:null),amt:null,paid:null})),seeded:true};
+    income:(()=>{const n={};return m.income.map(c=>{const sid=slug(c.name);const i=n[sid]=(n[sid]??-1)+1;const src=incomes.find(x=>x.id===sid);const bud=src&&src.exps&&has(src.exps[i])?src.exps[i]:null;return{id:uid('i'),name:c.name,exp:bud!=null?bud:has(c.exp)?c.exp:(has(c.amt)?c.amt:null),amt:null,paid:null}})})(),seeded:true};
   $('dlg').hidden=true;cur=nk;saveMonth(nk);renderMonth();window.scrollTo(0,0);
 };
 
 /* ---------- printable budget ---------- */
+function budgetData(){
+  const inc=[];for(const src of incomes)for(let i=0;i<src.count;i++)inc.push({src,i,name:src.name,lbl:src.count>1?'Pay '+(i+1):'—',v:src.exps&&has(src.exps[i])?src.exps[i]:null});
+  const vs=live(todayKey>cur?todayKey:cur);
+  const bills=vs.filter(v=>v.due!=null).sort((a,b)=>a.due-b.due||a.name.localeCompare(b.name));
+  const vars=vs.filter(v=>v.due==null).sort((a,b)=>a.name.localeCompare(b.name));
+  const sum=(l,f)=>l.reduce((a,x)=>a+(has(f(x))?f(x):0),0);
+  return{inc,bills,vars,itot:sum(inc,c=>c.v),btot:sum(bills,v=>v.exp),vtot:sum(vars,v=>v.exp)};
+}
+const negf=v=>v<0?'−'+fmt(-v):fmt(v);
 function buildPrint(){
   const money=v=>has(v)?fmt(v):'<span class="blank">________</span>';
-  const neg=v=>v<0?'−'+fmt(-v):fmt(v);
-  const m=M(cur);ensureIncome(cur);
-  const seen={};
-  const inc=m.income.map(c=>{const sid=slug(c.name);seen[sid]=(seen[sid]||0)+1;const multi=m.income.filter(x=>slug(x.name)===sid).length>1;return{name:c.name,lbl:multi?'Pay '+seen[sid]:'—',v:has(c.exp)?c.exp:(has(c.amt)?c.amt:null)}});
-  const itot=inc.reduce((a,c)=>a+(has(c.v)?c.v:0),0);
-  const bills=live(cur).filter(v=>v.due!=null).sort((a,b)=>a.due-b.due||a.name.localeCompare(b.name));
-  const tot=bills.reduce((a,v)=>a+(has(v.exp)?v.exp:0),0);
-  const vars=live(cur).filter(v=>v.due==null).sort((a,b)=>a.name.localeCompare(b.name));
-  const vtot=vars.reduce((a,v)=>a+(has(v.exp)?v.exp:0),0);
+  const {inc,bills,vars,itot,btot,vtot}=budgetData();
   const tbl=(c1,c2,rows,t)=>`<table><thead><tr><th style="width:90px">${c1}</th><th>${c2}</th><th class="r" style="width:120px">Expected</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="2">Total expected</td><td class="r">${fmt(t)}</td></tr></tfoot></table>`;
   let h=`<h1>Monthly budget</h1><p class="sub">Income, bills and everyday spending with expected amounts</p>`;
   h+=`<h2>Income</h2>`+tbl('Pay','Source',inc.map(c=>`<tr><td>${c.lbl}</td><td>${esc(c.name)}</td><td class="r">${money(c.v)}</td></tr>`).join('')||'<tr><td colspan="3">No income sources yet.</td></tr>',itot);
-  h+=`<h2>Bills</h2>`+tbl('Due','Bill',bills.map(v=>`<tr><td>${ord(v.due)}</td><td>${esc(v.name)}</td><td class="r">${money(v.exp)}</td></tr>`).join(''),tot);
+  h+=`<h2>Bills</h2>`+tbl('Due','Bill',bills.map(v=>`<tr><td>${ord(v.due)}</td><td>${esc(v.name)}</td><td class="r">${money(v.exp)}</td></tr>`).join(''),btot);
   if(vars.length)h+=`<h2>Everyday spending</h2>`+tbl('&nbsp;','Category',vars.map(v=>`<tr><td>—</td><td>${esc(v.name)}</td><td class="r">${money(v.exp)}</td></tr>`).join(''),vtot);
-  h+=`<div class="sumbox"><div><b>${fmt(itot)}</b><span>Expected income</span></div><div><b>${fmt(tot+vtot)}</b><span>Expected bills and spending</span></div><div><b>${neg(itot-tot-vtot)}</b><span>Left over</span></div></div>`;
+  h+=`<div class="sumbox"><div><b>${fmt(itot)}</b><span>Expected income</span></div><div><b>${fmt(btot+vtot)}</b><span>Expected bills and spending</span></div><div><b>${negf(itot-btot-vtot)}</b><span>Left over</span></div></div>`;
   const missing=bills.concat(vars).filter(v=>!has(v.exp)).length+inc.filter(c=>!has(c.v)).length;
   if(missing)h+=`<p class="foot">${missing} line${missing>1?'s have':' has'} no expected amount yet, shown as a blank line.</p>`;
   $('sheet').innerHTML=h;
 }
-$('printBtn').onclick=()=>{buildPrint();$('pvMsg').textContent='Printable budget';$('pv').hidden=false;document.body.style.overflow='hidden';$('pvPrint').focus()};
+function bFigs(){
+  const {itot,btot,vtot}=budgetData();const left=itot-btot-vtot;
+  $('bFigs').innerHTML=`<div class="fig"><b class="pos">${fmt0(itot)}</b><span>Expected income</span></div><div class="fig"><b class="neg">${fmt0(btot)}</b><span>Expected bills</span></div><div class="fig"><b class="neg">${fmt0(vtot)}</b><span>Everyday spending</span></div><div class="fig"><b class="${left>=0?'pos':'neg'}">${fmt0(left)}</b><span>Left over each month</span></div>`;
+}
+function renderBudget(){
+  const {inc,bills,vars}=budgetData();
+  const inp=(attrs,v,lbl)=>`<div class="money"><input class="in" ${attrs} inputmode="decimal" placeholder="0.00" aria-label="${lbl}" value="${has(v)?Number(v).toFixed(2):''}"></div>`;
+  const row=(c1,name,input)=>`<tr><td class="due">${c1}</td><td class="vcell">${esc(name)}</td><td class="amt">${input}</td></tr>`;
+  const sec2=(g,title,cls,c1,c2,rows)=>`<div class="sec ${cls}"><div class="sh"><h2>${title}</h2><b data-bg="${g}"></b></div><table class="stack"><thead><tr><th class="due">${c1}</th><th class="vcell">${c2}</th><th class="amt">Expected</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  let h=sec2('inc','Income','s-inc','Pay','Source',inc.map(c=>row(c.lbl,c.name,inp(`data-src="${esc(c.src.id)}" data-i="${c.i}"`,c.v,'Expected '+esc(c.name)+' '+c.lbl))).join('')||'<tr><td colspan="3" class="hint">Add income sources under Manage on the bills page.</td></tr>');
+  h+=sec2('bills','Bills','s-bill','Due','Bill',bills.map(v=>row(ord(v.due),v.name,inp(`data-v="${esc(v.id)}"`,v.exp,'Expected '+esc(v.name)))).join(''));
+  if(vars.length)h+=sec2('vars','Everyday spending','s-var','','Category',vars.map(v=>row('—',v.name,inp(`data-v="${esc(v.id)}"`,v.exp,'Expected '+esc(v.name)))).join(''));
+  $('bSecs').innerHTML=h;bTotals();bFigs();
+}
+function bTotals(){const d=budgetData();const t={inc:d.itot,bills:d.btot,vars:d.vtot};for(const el of document.querySelectorAll('[data-bg]'))el.textContent=fmt(t[el.dataset.bg])}
+$('bSecs').addEventListener('change',ev=>{
+  const el=ev.target.closest('input');if(!el)return;
+  const n=num(el.value);el.value=n!=null?n.toFixed(2):'';
+  if(el.dataset.v){const v=vendors.find(x=>x.id===el.dataset.v);if(v)v.exp=n}
+  else if(el.dataset.src){
+    const src=incomes.find(x=>x.id===el.dataset.src);if(!src)return;const i=+el.dataset.i;
+    src.exps=src.exps||[];const old=src.exps[i]??null;src.exps[i]=n;
+    for(const k in months){if(k<todayKey)continue;const m=months[k];const rows=(m.income||[]).filter(c=>slug(c.name)===src.id);const r=rows[i];
+      if(r&&!has(r.amt)&&(!has(r.exp)||r.exp===old)){r.exp=n;saveMonth(k)}}
+  }
+  saveConfig();bTotals();bFigs();
+});
+$('budgetBtn').onclick=()=>{location.hash='budget'};
+$('bBack').onclick=()=>{location.hash=''};
+$('bPrint').onclick=()=>{buildPrint();$('pvMsg').textContent='Printable budget';$('pv').hidden=false;document.body.style.overflow='hidden';$('pvPrint').focus()};
 $('pvClose').onclick=()=>{$('pv').hidden=true;document.body.style.overflow=''};
 $('pvPrint').onclick=()=>{
   try{window.print()}catch(e){}
@@ -697,9 +737,9 @@ const ro=new ResizeObserver(drawChart);ro.observe(svg);
 /* ---------- routing ---------- */
 function route(){
   const h=location.hash.slice(1);
-  const hist=h.startsWith('v-');
-  $('monthView').hidden=hist;$('mhead').parentElement.parentElement.hidden=hist;$('histView').hidden=!hist;
-  if(hist){renderHistory(h.slice(2));window.scrollTo(0,0)}else renderMonth();
+  const hist=h.startsWith('v-'),bud=h==='budget';
+  $('monthView').hidden=hist||bud;$('mhead').parentElement.parentElement.hidden=hist||bud;$('histView').hidden=!hist;$('budgetView').hidden=!bud;
+  if(hist){renderHistory(h.slice(2));window.scrollTo(0,0)}else if(bud){renderBudget();window.scrollTo(0,0)}else renderMonth();
 }
 $('back').onclick=()=>{if(location.hash){location.hash=''}else route()};
 window.addEventListener('hashchange',route);
