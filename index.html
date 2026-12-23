@@ -548,7 +548,7 @@ function buildPrint(){
   const bills=live(cur).filter(v=>v.due!=null).sort((a,b)=>a.due-b.due||a.name.localeCompare(b.name));
   const tot=bills.reduce((a,v)=>a+(has(v.exp)?v.exp:0),0);
   let h=`<h1>Monthly bills</h1><p class="sub">Bills by due date with expected amounts</p>`;
-  h+=`<table><thead><tr><th style="width:90px">Due</th><th>Bill</th><th class="r" style="width:120px">Expected</th><th class="bx">Paid</th></tr></thead><tbody>${bills.map(v=>`<tr><td>${ord(v.due)}</td><td>${esc(v.name)}</td><td class="r">${money(v.exp)}</td><td class="bx"><i></i></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">Total expected</td><td class="r">${fmt(tot)}</td><td></td></tr></tfoot></table>`;
+  h+=`<table><thead><tr><th style="width:90px">Due</th><th>Bill</th><th class="r" style="width:120px">Expected</th></tr></thead><tbody>${bills.map(v=>`<tr><td>${ord(v.due)}</td><td>${esc(v.name)}</td><td class="r">${money(v.exp)}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">Total expected</td><td class="r">${fmt(tot)}</td></tr></tfoot></table>`;
   const missing=bills.filter(v=>!has(v.exp)).length;
   if(missing)h+=`<p class="foot">${missing} bill${missing>1?'s have':' has'} no expected amount yet, shown as a blank line.</p>`;
   $('sheet').innerHTML=h;
