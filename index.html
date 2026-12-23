@@ -261,7 +261,7 @@ td.hint{border:0}
 <header class="band hband"><div class="wrap">
   <div class="topbar"><a class="brand" href="#">Monthly bills</a></div>
   <button class="back" id="bBack">‹ Back to bills</button>
-  <div class="mhead"><div><h1>Budget</h1><p class="sub">Expected amounts for a typical month. Bills use these every month, and new months start with these paychecks.</p></div>
+  <div class="mhead"><div><h1>Budget</h1><p class="sub">Your planned amounts for a typical month. These are kept separate from the amounts on the monthly bills page.</p></div>
   <div class="nav"><button class="newm" id="bPrint">Print budget</button></div></div>
 </div></header>
 <section class="wrap"><div class="figs" id="bFigs"></div><div id="bSecs"></div></section>
@@ -343,8 +343,7 @@ function ensureIncome(k){
     let prevExp=null;const pm=months[shift(k,-1)];
     for(let i=have;i<src.count;i++){
       if(pm){const pr=pm.income.filter(c=>slug(c.name)===src.id)[i];if(pr)prevExp=has(pr.exp)?pr.exp:(has(pr.amt)?pr.amt:null)}
-      const bud=src.exps&&has(src.exps[i])?src.exps[i]:null;
-      m.income.push({id:uid('i'),name:src.name,exp:bud!=null?bud:prevExp,amt:null,paid:null});prevExp=null}
+      m.income.push({id:uid('i'),name:src.name,exp:prevExp,amt:null,paid:null});prevExp=null}
   }
   m.seeded=true;
 }
@@ -359,7 +358,8 @@ function persist(docId,data){
   timers[docId]=setTimeout(()=>store.save(docId,data).then(()=>setSave('Saved'),()=>setSave('Not saved — check connection')),500);
 }
 const saveMonth=k=>{const m=M(k);persist('month-'+k,{month:k,entries:m.entries,cards:m.cards,income:m.income,seeded:!!m.seeded})};
-const saveConfig=()=>persist('config',{vendors,incomes,cardList});
+let budget=null;
+const saveConfig=()=>persist('config',{vendors,incomes,cardList,budget});
 
 const localStore={
   async load(){const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('bills:'))o[k.slice(6)]=JSON.parse(localStorage.getItem(k))}}catch(e){}return o},
@@ -378,6 +378,7 @@ function apply(o){
   if(o.config&&Array.isArray(o.config.vendors)&&o.config.vendors.length)vendors=o.config.vendors.map(v=>({exp:null,...v}));
   if(o.config&&Array.isArray(o.config.cardList))cardList=o.config.cardList.map(v=>({...v}));
   if(o.config&&Array.isArray(o.config.incomes))incomes=o.config.incomes.map(v=>({...v}));
+  if(o.config&&o.config.budget&&typeof o.config.budget==='object')budget={inc:{...(o.config.budget.inc||{})},items:{...(o.config.budget.items||{})}};
   for(const id in o){if(id.startsWith('month-')){const d=o[id];months[id.slice(6)]={entries:{...(d.entries||{})},cards:(d.cards||[]).map(c=>({...c})),income:(d.income||[]).map(c=>({...c})),seeded:!!d.seeded}}}
 }
 
@@ -548,18 +549,25 @@ $('dlgYes').onclick=()=>{
   const m=M(cur),nk=shift(cur,1);
   months[nk]={entries:{},
     cards:[],
-    income:(()=>{const n={};return m.income.map(c=>{const sid=slug(c.name);const i=n[sid]=(n[sid]??-1)+1;const src=incomes.find(x=>x.id===sid);const bud=src&&src.exps&&has(src.exps[i])?src.exps[i]:null;return{id:uid('i'),name:c.name,exp:bud!=null?bud:has(c.exp)?c.exp:(has(c.amt)?c.amt:null),amt:null,paid:null}})})(),seeded:true};
+    income:(()=>{const n={};return m.income.map(c=>{const sid=slug(c.name);const i=n[sid]=(n[sid]??-1)+1;return{id:uid('i'),name:c.name,exp:has(c.exp)?c.exp:(has(c.amt)?c.amt:null),amt:null,paid:null}})})(),seeded:true};
   $('dlg').hidden=true;cur=nk;saveMonth(nk);renderMonth();window.scrollTo(0,0);
 };
 
 /* ---------- printable budget ---------- */
+function B(){
+  if(!budget){budget={inc:{},items:{}};
+    for(const src of incomes)if(src.exps)budget.inc[src.id]=[...src.exps];
+    for(const v of vendors)if(has(v.exp))budget.items[v.id]=v.exp}
+  return budget;
+}
+const bval=v=>{const x=B().items[v.id];return has(x)?x:null};
 function budgetData(){
-  const inc=[];for(const src of incomes)for(let i=0;i<src.count;i++)inc.push({src,i,name:src.name,lbl:src.count>1?'Pay '+(i+1):'—',v:src.exps&&has(src.exps[i])?src.exps[i]:null});
-  const vs=live(todayKey>cur?todayKey:cur);
+  const inc=[];for(const src of incomes)for(let i=0;i<src.count;i++)inc.push({src,i,name:src.name,lbl:src.count>1?'Pay '+(i+1):'—',v:(B().inc[src.id]||[])[i]??null});
+  const vs=vendors.filter(v=>!v.end);
   const bills=vs.filter(v=>v.due!=null).sort((a,b)=>a.due-b.due||a.name.localeCompare(b.name));
   const vars=vs.filter(v=>v.due==null).sort((a,b)=>a.name.localeCompare(b.name));
   const sum=(l,f)=>l.reduce((a,x)=>a+(has(f(x))?f(x):0),0);
-  return{inc,bills,vars,itot:sum(inc,c=>c.v),btot:sum(bills,v=>v.exp),vtot:sum(vars,v=>v.exp)};
+  return{inc,bills,vars,itot:sum(inc,c=>c.v),btot:sum(bills,bval),vtot:sum(vars,bval)};
 }
 const negf=v=>v<0?'−'+fmt(-v):fmt(v);
 function buildPrint(){
@@ -568,10 +576,10 @@ function buildPrint(){
   const tbl=(c1,c2,rows,t)=>`<table><thead><tr><th style="width:90px">${c1}</th><th>${c2}</th><th class="r" style="width:120px">Expected</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="2">Total expected</td><td class="r">${fmt(t)}</td></tr></tfoot></table>`;
   let h=`<h1>Monthly budget</h1><p class="sub">Income, bills and everyday spending with expected amounts</p>`;
   h+=`<h2>Income</h2>`+tbl('Pay','Source',inc.map(c=>`<tr><td>${c.lbl}</td><td>${esc(c.name)}</td><td class="r">${money(c.v)}</td></tr>`).join('')||'<tr><td colspan="3">No income sources yet.</td></tr>',itot);
-  h+=`<h2>Bills</h2>`+tbl('Due','Bill',bills.map(v=>`<tr><td>${ord(v.due)}</td><td>${esc(v.name)}</td><td class="r">${money(v.exp)}</td></tr>`).join(''),btot);
-  if(vars.length)h+=`<h2>Everyday spending</h2>`+tbl('&nbsp;','Category',vars.map(v=>`<tr><td>—</td><td>${esc(v.name)}</td><td class="r">${money(v.exp)}</td></tr>`).join(''),vtot);
+  h+=`<h2>Bills</h2>`+tbl('Due','Bill',bills.map(v=>`<tr><td>${ord(v.due)}</td><td>${esc(v.name)}</td><td class="r">${money(bval(v))}</td></tr>`).join(''),btot);
+  if(vars.length)h+=`<h2>Everyday spending</h2>`+tbl('&nbsp;','Category',vars.map(v=>`<tr><td>—</td><td>${esc(v.name)}</td><td class="r">${money(bval(v))}</td></tr>`).join(''),vtot);
   h+=`<div class="sumbox"><div><b>${fmt(itot)}</b><span>Expected income</span></div><div><b>${fmt(btot+vtot)}</b><span>Expected bills and spending</span></div><div><b>${negf(itot-btot-vtot)}</b><span>Left over</span></div></div>`;
-  const missing=bills.concat(vars).filter(v=>!has(v.exp)).length+inc.filter(c=>!has(c.v)).length;
+  const missing=bills.concat(vars).filter(v=>!has(bval(v))).length+inc.filter(c=>!has(c.v)).length;
   if(missing)h+=`<p class="foot">${missing} line${missing>1?'s have':' has'} no expected amount yet, shown as a blank line.</p>`;
   $('sheet').innerHTML=h;
 }
@@ -585,21 +593,17 @@ function renderBudget(){
   const row=(c1,name,input)=>`<tr><td class="due">${c1}</td><td class="vcell">${esc(name)}</td><td class="amt">${input}</td></tr>`;
   const sec2=(g,title,cls,c1,c2,rows)=>`<div class="sec ${cls}"><div class="sh"><h2>${title}</h2><b data-bg="${g}"></b></div><table class="stack"><thead><tr><th class="due">${c1}</th><th class="vcell">${c2}</th><th class="amt">Expected</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   let h=sec2('inc','Income','s-inc','Pay','Source',inc.map(c=>row(c.lbl,c.name,inp(`data-src="${esc(c.src.id)}" data-i="${c.i}"`,c.v,'Expected '+esc(c.name)+' '+c.lbl))).join('')||'<tr><td colspan="3" class="hint">Add income sources under Manage on the bills page.</td></tr>');
-  h+=sec2('bills','Bills','s-bill','Due','Bill',bills.map(v=>row(ord(v.due),v.name,inp(`data-v="${esc(v.id)}"`,v.exp,'Expected '+esc(v.name)))).join(''));
-  if(vars.length)h+=sec2('vars','Everyday spending','s-var','','Category',vars.map(v=>row('—',v.name,inp(`data-v="${esc(v.id)}"`,v.exp,'Expected '+esc(v.name)))).join(''));
+  h+=sec2('bills','Bills','s-bill','Due','Bill',bills.map(v=>row(ord(v.due),v.name,inp(`data-v="${esc(v.id)}"`,bval(v),'Expected '+esc(v.name)))).join(''));
+  if(vars.length)h+=sec2('vars','Everyday spending','s-var','','Category',vars.map(v=>row('—',v.name,inp(`data-v="${esc(v.id)}"`,bval(v),'Expected '+esc(v.name)))).join(''));
   $('bSecs').innerHTML=h;bTotals();bFigs();
 }
 function bTotals(){const d=budgetData();const t={inc:d.itot,bills:d.btot,vars:d.vtot};for(const el of document.querySelectorAll('[data-bg]'))el.textContent=fmt(t[el.dataset.bg])}
 $('bSecs').addEventListener('change',ev=>{
   const el=ev.target.closest('input');if(!el)return;
   const n=num(el.value);el.value=n!=null?n.toFixed(2):'';
-  if(el.dataset.v){const v=vendors.find(x=>x.id===el.dataset.v);if(v)v.exp=n}
-  else if(el.dataset.src){
-    const src=incomes.find(x=>x.id===el.dataset.src);if(!src)return;const i=+el.dataset.i;
-    src.exps=src.exps||[];const old=src.exps[i]??null;src.exps[i]=n;
-    for(const k in months){if(k<todayKey)continue;const m=months[k];const rows=(m.income||[]).filter(c=>slug(c.name)===src.id);const r=rows[i];
-      if(r&&!has(r.amt)&&(!has(r.exp)||r.exp===old)){r.exp=n;saveMonth(k)}}
-  }
+  const bd=B();
+  if(el.dataset.v)bd.items[el.dataset.v]=n;
+  else if(el.dataset.src){const a=bd.inc[el.dataset.src]=bd.inc[el.dataset.src]||[];a[+el.dataset.i]=n}
   saveConfig();bTotals();bFigs();
 });
 $('budgetBtn').onclick=()=>{location.hash='budget'};
