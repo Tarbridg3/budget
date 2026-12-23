@@ -544,25 +544,13 @@ $('dlgYes').onclick=()=>{
 
 /* ---------- printable budget ---------- */
 function buildPrint(){
-  const k=cur,[y,mo]=k.split('-').map(Number);
-  const dd=d=>{const day=Math.min(d,dim(k));const dt=new Date(y,mo-1,day);return `${MN[mo-1].slice(0,3)} ${day} <span class="wd">${dt.toLocaleDateString('en-US',{weekday:'short'})}</span>`};
   const money=v=>has(v)?fmt(v):'<span class="blank">________</span>';
-  const vs=[...live(k)].sort((a,b)=>(a.due??99)-(b.due??99)||a.name.localeCompare(b.name));
-  const bills=vs.filter(v=>v.due!=null),vars=vs.filter(v=>v.due==null);
-  const sum=l=>l.reduce((a,v)=>a+(has(v.exp)?v.exp:0),0);
-  const tb=(cols,rows,tot)=>`<table><thead><tr>${cols}</tr></thead><tbody>${rows}</tbody>${tot!=null?`<tfoot><tr><td colspan="2">Total expected</td><td class="r">${fmt(tot)}</td><td></td></tr></tfoot>`:''}</table>`;
-  const head='<th style="width:110px">Due</th><th>Bill</th><th class="r" style="width:120px">Expected</th><th class="bx">Paid</th>';
-  let h=`<h1>${esc(label(k))} budget</h1><p class="sub">Bills by due date with expected amounts · printed ${now.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</p>`;
-  h+=`<h2>Bills</h2>`+tb(head,bills.map(v=>`<tr><td>${dd(v.due)}</td><td>${esc(v.name)}</td><td class="r">${money(v.exp)}</td><td class="bx"><i></i></td></tr>`).join(''),sum(bills));
-  if(vars.length)h+=`<h2>Everyday spending</h2>`+tb(head.replace('>Due<','>&nbsp;<').replace('>Bill<','>Category<'),vars.map(v=>`<tr><td>—</td><td>${esc(v.name)}</td><td class="r">${money(v.exp)}</td><td class="bx"><i></i></td></tr>`).join(''),sum(vars));
-  const cl=[...cardList].sort((a,b)=>(a.due??99)-(b.due??99));
-  if(cl.length)h+=`<h2>Credit cards</h2>`+tb(head.replace('>Bill<','>Card<').replace('>Expected<','>Amount<'),cl.map(c=>`<tr><td>${c.due?dd(c.due):'—'}</td><td>${esc(c.name)}</td><td class="r"><span class="blank">________</span></td><td class="bx"><i></i></td></tr>`).join(''),null);
-  const m=M(k);ensureIncome(k);
-  const inc=m.income.reduce((a,c)=>a+(has(c.amt)?c.amt:has(c.exp)?c.exp:0),0);
-  const out=sum(bills)+sum(vars);
-  h+=`<div class="sumbox"><div><b>${fmt(inc)}</b><span>Expected income</span></div><div><b>${fmt(out)}</b><span>Expected bills and spending</span></div><div><b>${inc-out<0?'−'+fmt(out-inc):fmt(inc-out)}</b><span>Left before card payments</span></div></div>`;
-  const missing=vs.filter(v=>!has(v.exp)).length;
-  if(missing)h+=`<p class="foot">${missing} item${missing>1?'s have':' has'} no expected amount yet, shown as a blank line. Add expected amounts on the main page to fill them in.</p>`;
+  const bills=live(cur).filter(v=>v.due!=null).sort((a,b)=>a.due-b.due||a.name.localeCompare(b.name));
+  const tot=bills.reduce((a,v)=>a+(has(v.exp)?v.exp:0),0);
+  let h=`<h1>Monthly bills</h1><p class="sub">Bills by due date with expected amounts</p>`;
+  h+=`<table><thead><tr><th style="width:90px">Due</th><th>Bill</th><th class="r" style="width:120px">Expected</th><th class="bx">Paid</th></tr></thead><tbody>${bills.map(v=>`<tr><td>${ord(v.due)}</td><td>${esc(v.name)}</td><td class="r">${money(v.exp)}</td><td class="bx"><i></i></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">Total expected</td><td class="r">${fmt(tot)}</td><td></td></tr></tfoot></table>`;
+  const missing=bills.filter(v=>!has(v.exp)).length;
+  if(missing)h+=`<p class="foot">${missing} bill${missing>1?'s have':' has'} no expected amount yet, shown as a blank line.</p>`;
   $('sheet').innerHTML=h;
 }
 $('printBtn').onclick=()=>{buildPrint();$('pvMsg').textContent='Printable budget';$('pv').hidden=false;document.body.style.overflow='hidden';$('pvPrint').focus()};
