@@ -545,12 +545,20 @@ $('dlgYes').onclick=()=>{
 /* ---------- printable budget ---------- */
 function buildPrint(){
   const money=v=>has(v)?fmt(v):'<span class="blank">________</span>';
+  const neg=v=>v<0?'−'+fmt(-v):fmt(v);
+  const m=M(cur);ensureIncome(cur);
+  const seen={};
+  const inc=m.income.map(c=>{const sid=slug(c.name);seen[sid]=(seen[sid]||0)+1;const multi=m.income.filter(x=>slug(x.name)===sid).length>1;return{name:c.name,lbl:multi?'Pay '+seen[sid]:'—',v:has(c.exp)?c.exp:(has(c.amt)?c.amt:null)}});
+  const itot=inc.reduce((a,c)=>a+(has(c.v)?c.v:0),0);
   const bills=live(cur).filter(v=>v.due!=null).sort((a,b)=>a.due-b.due||a.name.localeCompare(b.name));
   const tot=bills.reduce((a,v)=>a+(has(v.exp)?v.exp:0),0);
-  let h=`<h1>Monthly bills</h1><p class="sub">Bills by due date with expected amounts</p>`;
-  h+=`<table><thead><tr><th style="width:90px">Due</th><th>Bill</th><th class="r" style="width:120px">Expected</th></tr></thead><tbody>${bills.map(v=>`<tr><td>${ord(v.due)}</td><td>${esc(v.name)}</td><td class="r">${money(v.exp)}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">Total expected</td><td class="r">${fmt(tot)}</td></tr></tfoot></table>`;
-  const missing=bills.filter(v=>!has(v.exp)).length;
-  if(missing)h+=`<p class="foot">${missing} bill${missing>1?'s have':' has'} no expected amount yet, shown as a blank line.</p>`;
+  const tbl=(c1,c2,rows,t)=>`<table><thead><tr><th style="width:90px">${c1}</th><th>${c2}</th><th class="r" style="width:120px">Expected</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="2">Total expected</td><td class="r">${fmt(t)}</td></tr></tfoot></table>`;
+  let h=`<h1>Monthly budget</h1><p class="sub">Income and bills with expected amounts</p>`;
+  h+=`<h2>Income</h2>`+tbl('Pay','Source',inc.map(c=>`<tr><td>${c.lbl}</td><td>${esc(c.name)}</td><td class="r">${money(c.v)}</td></tr>`).join('')||'<tr><td colspan="3">No income sources yet.</td></tr>',itot);
+  h+=`<h2>Bills</h2>`+tbl('Due','Bill',bills.map(v=>`<tr><td>${ord(v.due)}</td><td>${esc(v.name)}</td><td class="r">${money(v.exp)}</td></tr>`).join(''),tot);
+  h+=`<div class="sumbox"><div><b>${fmt(itot)}</b><span>Expected income</span></div><div><b>${fmt(tot)}</b><span>Expected bills</span></div><div><b>${neg(itot-tot)}</b><span>Left after bills</span></div></div>`;
+  const missing=bills.filter(v=>!has(v.exp)).length+inc.filter(c=>!has(c.v)).length;
+  if(missing)h+=`<p class="foot">${missing} line${missing>1?'s have':' has'} no expected amount yet, shown as a blank line.</p>`;
   $('sheet').innerHTML=h;
 }
 $('printBtn').onclick=()=>{buildPrint();$('pvMsg').textContent='Printable budget';$('pv').hidden=false;document.body.style.overflow='hidden';$('pvPrint').focus()};
