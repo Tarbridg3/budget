@@ -54,6 +54,7 @@ button:hover{border-color:var(--ink)}
         <button class="arr" id="prev" aria-label="Previous month">‹</button>
         <button id="thisMonth">This month</button>
         <button class="arr" id="next" aria-label="Next month">›</button>
+        <button id="printBtn">Print budget</button>
         <button class="newm" id="newMonth">Start next month</button>
       </div>
     </div>
@@ -200,6 +201,40 @@ td.hint{border:0}
 .dlg p{margin:0 0 18px;color:var(--mute)}
 .dlg .btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 </style>
+<style>
+#pv{position:fixed;inset:0;z-index:20;background:#fff;color:#111;overflow:auto;color-scheme:light}
+.pvbar{position:sticky;top:0;display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:12px 20px;background:#f3f4f8;border-bottom:1px solid #ddd;flex-wrap:wrap}
+.pvbar span{margin-right:auto;font-size:14px;color:#555}
+.pvbar button{background:#fff;color:#111;border-color:#ccc}
+.pvbar .prim{background:#2230e6;color:#fff;border-color:#2230e6}
+.sheet{max-width:760px;margin:0 auto;padding:36px 28px 48px;font:14px/1.45 Inter,system-ui,sans-serif;color:#111}
+.sheet h1{font:600 34px/1.1 Spectral,Georgia,serif;margin:0}
+.sheet .sub{color:#555;margin:4px 0 22px}
+.sheet h2{font:600 19px Spectral,Georgia,serif;margin:22px 0 6px;display:flex;justify-content:space-between}
+.sheet table{width:100%;border-collapse:collapse}
+.sheet th{font-size:12px;color:#555;font-weight:600;text-align:left;border-bottom:1.5px solid #111;padding:5px 6px}
+.sheet td{border-bottom:1px solid #d6d6d6;padding:7px 6px;color:#111;background:#fff}
+.sheet .r{text-align:right;white-space:nowrap}
+.sheet .bx{width:46px;text-align:center}
+.sheet .bx i{display:inline-block;width:14px;height:14px;border:1.5px solid #111;border-radius:2px}
+.sheet .wd{color:#666;font-size:12px}
+.sheet .blank{color:#999}
+.sheet tfoot td{border:0;font-weight:700;padding-top:9px}
+.sumbox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1.5px solid #111;margin-top:26px}
+.sumbox div{padding:10px 12px}.sumbox div+div{border-left:1px solid #bbb}
+.sumbox b{display:block;font:600 20px Spectral,Georgia,serif}
+.sumbox span{font-size:12px;color:#555}
+.sheet .foot{margin-top:18px;font-size:11px;color:#777}
+@media print{
+  @page{margin:14mm}
+  body>*:not(#pv){display:none!important}
+  #pv{position:static;overflow:visible}
+  .pvbar{display:none!important}
+  .sheet{padding:0;max-width:none}
+  .sheet tr{break-inside:avoid}
+}
+</style>
+<div id="pv" hidden><div class="pvbar"><span id="pvMsg">Printable budget</span><button id="pvClose">Close</button><button class="prim" id="pvPrint">Print</button></div><div class="sheet" id="sheet"></div></div>
 <div class="dlg" id="dlg" hidden><div role="dialog" aria-modal="true" aria-labelledby="dlgT"><h2 id="dlgT"></h2><p id="dlgP"></p><div class="btns"><button id="dlgNo">Cancel</button><button class="prim" id="dlgYes">Start month</button></div></div></div>
 
 <style>
@@ -506,6 +541,37 @@ $('dlgYes').onclick=()=>{
     income:m.income.map(c=>({id:uid('i'),name:c.name,exp:has(c.exp)?c.exp:(has(c.amt)?c.amt:null),amt:null,paid:null})),seeded:true};
   $('dlg').hidden=true;cur=nk;saveMonth(nk);renderMonth();window.scrollTo(0,0);
 };
+
+/* ---------- printable budget ---------- */
+function buildPrint(){
+  const k=cur,[y,mo]=k.split('-').map(Number);
+  const dd=d=>{const day=Math.min(d,dim(k));const dt=new Date(y,mo-1,day);return `${MN[mo-1].slice(0,3)} ${day} <span class="wd">${dt.toLocaleDateString('en-US',{weekday:'short'})}</span>`};
+  const money=v=>has(v)?fmt(v):'<span class="blank">________</span>';
+  const vs=[...live(k)].sort((a,b)=>(a.due??99)-(b.due??99)||a.name.localeCompare(b.name));
+  const bills=vs.filter(v=>v.due!=null),vars=vs.filter(v=>v.due==null);
+  const sum=l=>l.reduce((a,v)=>a+(has(v.exp)?v.exp:0),0);
+  const tb=(cols,rows,tot)=>`<table><thead><tr>${cols}</tr></thead><tbody>${rows}</tbody>${tot!=null?`<tfoot><tr><td colspan="2">Total expected</td><td class="r">${fmt(tot)}</td><td></td></tr></tfoot>`:''}</table>`;
+  const head='<th style="width:110px">Due</th><th>Bill</th><th class="r" style="width:120px">Expected</th><th class="bx">Paid</th>';
+  let h=`<h1>${esc(label(k))} budget</h1><p class="sub">Bills by due date with expected amounts · printed ${now.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</p>`;
+  h+=`<h2>Bills</h2>`+tb(head,bills.map(v=>`<tr><td>${dd(v.due)}</td><td>${esc(v.name)}</td><td class="r">${money(v.exp)}</td><td class="bx"><i></i></td></tr>`).join(''),sum(bills));
+  if(vars.length)h+=`<h2>Everyday spending</h2>`+tb(head.replace('>Due<','>&nbsp;<').replace('>Bill<','>Category<'),vars.map(v=>`<tr><td>—</td><td>${esc(v.name)}</td><td class="r">${money(v.exp)}</td><td class="bx"><i></i></td></tr>`).join(''),sum(vars));
+  const cl=[...cardList].sort((a,b)=>(a.due??99)-(b.due??99));
+  if(cl.length)h+=`<h2>Credit cards</h2>`+tb(head.replace('>Bill<','>Card<').replace('>Expected<','>Amount<'),cl.map(c=>`<tr><td>${c.due?dd(c.due):'—'}</td><td>${esc(c.name)}</td><td class="r"><span class="blank">________</span></td><td class="bx"><i></i></td></tr>`).join(''),null);
+  const m=M(k);ensureIncome(k);
+  const inc=m.income.reduce((a,c)=>a+(has(c.amt)?c.amt:has(c.exp)?c.exp:0),0);
+  const out=sum(bills)+sum(vars);
+  h+=`<div class="sumbox"><div><b>${fmt(inc)}</b><span>Expected income</span></div><div><b>${fmt(out)}</b><span>Expected bills and spending</span></div><div><b>${inc-out<0?'−'+fmt(out-inc):fmt(inc-out)}</b><span>Left before card payments</span></div></div>`;
+  const missing=vs.filter(v=>!has(v.exp)).length;
+  if(missing)h+=`<p class="foot">${missing} item${missing>1?'s have':' has'} no expected amount yet, shown as a blank line. Add expected amounts on the main page to fill them in.</p>`;
+  $('sheet').innerHTML=h;
+}
+$('printBtn').onclick=()=>{buildPrint();$('pvMsg').textContent='Printable budget';$('pv').hidden=false;document.body.style.overflow='hidden';$('pvPrint').focus()};
+$('pvClose').onclick=()=>{$('pv').hidden=true;document.body.style.overflow=''};
+$('pvPrint').onclick=()=>{
+  try{window.print()}catch(e){}
+  setTimeout(()=>{if(!document.hasFocus||document.hasFocus())$('pvMsg').textContent="If no print window opened, your browser blocked it here. Open the tracker on its own page (your GitHub link) and print from there, or press Ctrl+P / Cmd+P."},800);
+};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('pv').hidden)$('pvClose').click()});
 
 /* ---------- manage bills ---------- */
 function renderIncList(){
