@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Monthly bills</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%232230e6%22/%3E%3Ctext x=%2232%22 y=%2247%22 text-anchor=%22middle%22 font-family=%22Georgia,%27Times New Roman%27,serif%22 font-size=%2246%22 font-weight=%22700%22 fill=%22%23d7ff3d%22%3E%24%3C/text%3E%3C/svg%3E">
-<meta name="claude:search" content="A personal monthly budget and bill tracker. Each month lists income and recurring bills by due date, with expected amounts, the amount actually paid and the date paid, plus one-off credit card payments; money out shows in red and income in green. A button starts the next month, and clicking a vendor opens its payment history with a twelve-month line chart. Vivid ultramarine header band over a clean white ledger with serif headings.">
+<meta name="claude:search" content="A personal monthly budget and bill tracker. Each month lists income and recurring bills by due date, with expected amounts, the amount actually paid and the date paid, plus one-off credit card payments; money out shows in red and income in green. A button starts the next month, and clicking a vendor opens its payment history with a twelve-month line chart. Each month has its own pastel header color (January light blue, February pink, and so on) over a clean white ledger with serif headings.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -36,16 +36,16 @@ button:hover{border-color:var(--ink)}
 .mhead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:22px 0 30px}
 .mhead h1{font-size:clamp(36px,6.5vw,56px);color:var(--bandink)}
 .nav{display:flex;gap:8px;flex-wrap:wrap}
-.band button{background:transparent;color:var(--bandink);border-color:rgba(255,255,255,.45)}
-.band button:hover{border-color:#fff;background:rgba(255,255,255,.1)}
+.band button{background:transparent;color:var(--bandink);border-color:rgba(20,17,15,.35)}
+.band button:hover{border-color:var(--bandink);background:rgba(20,17,15,.07)}
 .nav .arr{width:44px;padding:0;font-size:20px}
 .band .newm{background:var(--lime);color:#11131f;border-color:var(--lime);font-weight:600}
 .band .newm:hover{background:#e6ff7a;border-color:#e6ff7a}
-.band :focus-visible{outline-color:#fff}
+.band :focus-visible{outline-color:var(--bandink)}
 .banner{background:var(--redsoft);font-size:14px;padding:10px 20px;text-align:center}
 .banner[hidden],[hidden]{display:none!important}
 </style>
-<header class="band">
+<header class="band" id="mainBand">
   <div class="wrap">
     <div class="topbar"><a class="brand" href="#">Monthly bills</a><span class="save" id="saveState">Loading…</span></div>
     <div class="mhead" id="mhead">
@@ -422,9 +422,18 @@ const COLS=['Due','Vendor','Expected','Actual','Date paid','Status'];
 const emptyRow=t=>`<tr><td colspan="7" class="hint">${t}</td></tr>`;
 function groupSums(){const m=M(cur);const s=l=>l.reduce((a,x)=>a+(has(x)?x:0),0);return{inc:s(m.income.map(c=>c.amt)),bills:s(live().filter(v=>v.due!=null).map(v=>(m.entries[v.id]||{}).amt)),vars:s(live().filter(v=>v.due==null).map(v=>(m.entries[v.id]||{}).amt)),cards:s(m.cards.map(c=>c.amt))}}
 function updateGroups(){const g=groupSums();for(const el of document.querySelectorAll('[data-g]'))el.textContent=fmt(g[el.dataset.g])}
+const MONTH_COLORS=[
+  ['#a9d8f5','#0b2a40'],['#f6b3cf','#4a0f2a'],['#b7e4b0','#123a10'],['#d2bdf5','#2a1450'],
+  ['#ffe27a','#3d3000'],['#f9a88f','#4a1a0e'],['#90e0d4','#0c3b37'],['#ffb36b','#4a2400'],
+  ['#d9a866','#3a2208'],['#e8803a','#3a1400'],['#c4c9d4','#1d2330'],['#ef8c8c','#4a0808']];
+function paintMonth(k){
+  const c=MONTH_COLORS[Number(k.split('-')[1])-1],b=$('mainBand');
+  b.style.setProperty('--band',c[0]);b.style.setProperty('--bandink',c[1]);
+}
 function renderMonth(){
   const m=M(cur);const t=totals(cur);
   $('mTitle').textContent=label(cur);
+  paintMonth(cur);
   $('thisMonth').hidden=cur===todayKey;
   $('newMonth').textContent=started(shift(cur,1))?'Go to '+mname(shift(cur,1)):'Start '+mname(shift(cur,1));
   ensureIncome(cur);
